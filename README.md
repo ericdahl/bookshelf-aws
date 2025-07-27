@@ -21,11 +21,11 @@ The goal is to provide a complete reference implementation for developers lookin
 * Store book metadata: title, author, status, rating, review, tags
 * Allow users to update or delete book entries
 
-### Reports (S3 Signed URLs)
+### Export & Import (S3 Signed URLs)
 
-* Generate a downloadable reading summary in CSV format
-* File stored in S3 with private permissions
-* Return signed S3 URL to client for secure download
+* **Export**: Generate downloadable reading summaries in CSV, JSON, or PDF format
+* **Import**: Import complete book collections from JSON exports with 100% fidelity
+* Files stored in S3 with private permissions and signed URLs for secure download/upload
 
 ### Book Search
 
@@ -41,9 +41,9 @@ The goal is to provide a complete reference implementation for developers lookin
 
 ### Optional Enhancements
 
-* CSV import of book list with signed upload URL
 * Audio review uploads to S3 (voice memos)
 * Periodic email report with reading history (via SES)
+* Social features: shared book lists, reading challenges
 
 ---
 
@@ -60,7 +60,8 @@ Frontend (React/S3/CloudFront)
              |        |- Book CRUD
              |        |- Book Search Proxy (Google Books)
              |        |- Recommendation Engine (Bedrock)
-             |        |- Report Generator (S3 Signed URL)
+             |        |- Export Generator (S3 Signed URL)
+             |        |- Import (JSON)
              |
              |---> DynamoDB (Books Table)
              |---> S3 (Reports Bucket)
@@ -110,10 +111,12 @@ PUT    /books/{id}         --> Update book
 DELETE /books/{id}         --> Delete book
 ```
 
-### Reports
+### Export & Import
 
 ```
-POST   /report             --> Generate CSV report, return signed S3 URL
+POST   /export             --> Generate export file (CSV/JSON/PDF), return signed S3 URL
+POST   /import             --> Import from JSON file
+GET    /import/{import_id} --> Check import status and results
 ```
 
 ### Search
@@ -177,16 +180,64 @@ Recommended: [AWS SAM](https://docs.aws.amazon.com/serverless-application-model/
 
 ---
 
+## 📥 Import & Export Specifications
+
+### Import (JSON)
+
+**Format**: JSON array of book objects with complete schema validation
+
+**Example**:
+```json
+[
+  {
+    "title": "The Hobbit",
+    "author": "J.R.R. Tolkien",
+    "series": "Middle-earth",
+    "status": "read",
+    "rating": 5,
+    "review": "Classic fantasy adventure",
+    "tags": ["fantasy", "classic"],
+    "started_at": "2024-01-15",
+    "finished_at": "2024-02-01",
+    "thumbnail": "https://...",
+    "type": "Fantasy",
+    "comments": "Perfect introduction to Middle-earth"
+  }
+]
+```
+
+**Validation Rules**:
+- Required fields: `title`, `author`, `status`
+- Status must be: `read`, `currently-reading`, `want-to-read`
+- Rating: Integer 1-5 or null
+- Dates: ISO format (YYYY-MM-DD) or empty
+- Duplicate handling: Skip books with existing IDs
+
+### Export Formats
+
+**JSON**: Complete data preservation with all fields
+**CSV**: Tabular format for spreadsheet import 
+**PDF**: Formatted reading report (future enhancement)
+
+---
+
 ## ✅ Future Enhancements
 
-* PDF report generation (HTML-to-PDF via Puppeteer)
-* SES email report delivery
-* Book club / shared lists between users
-* Mobile frontend (React Native or Flutter)
-* Tech Debt
-  * avoid hard-coding endpoints
-  * common JWT library/logic
-  * cache-control headers on S3/API
+* **Import/Export**: 
+  * PDF export generation (HTML-to-PDF via Puppeteer)
+  * Import from other platforms (Goodreads, Amazon)
+  * Bulk edit imported books
+* **Collaboration**:
+  * Book club / shared lists between users
+  * Reading challenges and social features
+* **Automation**:
+  * SES email report delivery
+  * Scheduled backup exports
+* **Mobile**: React Native or Flutter frontend
+* **Tech Debt**:
+  * Avoid hard-coding endpoints
+  * Common JWT library/logic
+  * Cache-control headers on S3/API
 
 
 ---

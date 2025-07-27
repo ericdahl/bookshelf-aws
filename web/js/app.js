@@ -45,6 +45,38 @@ document.addEventListener('DOMContentLoaded', function() {
     // Initialize the application
     initApp();
 
+    // Status message functions
+    function showStatusMessage(message, type = 'info', duration = 5000) {
+        const statusElement = document.getElementById('status-message');
+        const textElement = statusElement.querySelector('.status-text');
+        
+        // Remove existing type classes
+        statusElement.classList.remove('success', 'error', 'warning');
+        
+        // Add new type class
+        if (type !== 'info') {
+            statusElement.classList.add(type);
+        }
+        
+        textElement.textContent = message;
+        statusElement.classList.remove('hidden');
+        
+        // Auto-hide after duration
+        if (duration > 0) {
+            setTimeout(() => {
+                hideStatusMessage();
+            }, duration);
+        }
+    }
+
+    function hideStatusMessage() {
+        const statusElement = document.getElementById('status-message');
+        statusElement.classList.add('hidden');
+    }
+
+    // Make hideStatusMessage available globally for the close button
+    window.hideStatusMessage = hideStatusMessage;
+
     // Initialize the application
     function initApp() {
         // Display user profile
@@ -145,7 +177,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .catch(error => {
                 console.error('Error loading books:', error);
                 hideLoading();
-                alert('Failed to load books. Please try again.');
+                showStatusMessage('Failed to load books. Please try again.', 'error');
             });
     }
     
@@ -580,7 +612,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .catch(error => {
                 console.error('Error searching books:', error);
                 hideLoading();
-                alert('Failed to search for books. Please try again.');
+                showStatusMessage('Failed to search for books. Please try again.', 'error');
             });
     }
 
@@ -794,7 +826,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function addGoogleBook(book, buttonElement) {
         // If book already exists in a shelf, just show a notification
         if (book.existing_shelf) {
-            alert(`This book is already in your "${book.existing_shelf}" shelf`);
+            showStatusMessage(`This book is already in your "${book.existing_shelf}" shelf`, 'warning');
             return;
         }
         
@@ -843,7 +875,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(error => {
             console.error('Error adding book:', error);
             hideLoading();
-            alert('Failed to add book. Please try again.');
+            showStatusMessage('Failed to add book. Please try again.', 'error');
         });
     }
 
@@ -882,7 +914,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(error => {
             console.error('Error updating book status:', error);
             hideLoading();
-            alert('Failed to update book status. Please try again.');
+            showStatusMessage('Failed to update book status. Please try again.', 'error');
             // Reload books to reset the UI to the server state
             loadBooks();
         });
@@ -1037,7 +1069,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(error => {
             console.error('Error updating book details:', error);
             hideLoading();
-            alert('Failed to update book details. Please try again.');
+            showStatusMessage('Failed to update book details. Please try again.', 'error');
         });
     }
 
@@ -1076,7 +1108,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(error => {
             console.error('Error deleting book:', error);
             hideLoading();
-            alert('Failed to delete book. Please try again.');
+            showStatusMessage('Failed to delete book. Please try again.', 'error');
         });
     }
 
@@ -1513,12 +1545,12 @@ document.addEventListener('DOMContentLoaded', function() {
             document.body.removeChild(link);
             
             // Show success message
-            alert(`Export successful! Your ${format.toUpperCase()} file is downloading.\n\nFile: ${data.filename}\nExpires: ${new Date(data.expires_at).toLocaleString()}`);
+            showStatusMessage(`Export successful! Your ${format.toUpperCase()} file is downloading. File: ${data.filename}`, 'success', 8000);
         })
         .catch(error => {
             console.error('Error exporting books:', error);
             hideLoading();
-            alert('Failed to export books. Please try again.');
+            showStatusMessage('Failed to export books. Please try again.', 'error');
         });
     }
 
