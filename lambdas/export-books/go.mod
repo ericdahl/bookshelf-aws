@@ -12,6 +12,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.70.0
 	github.com/ecd/bookshelf-aws/pkg/auth v0.0.0
 	github.com/ecd/bookshelf-aws/pkg/models v0.0.0
+	github.com/jung-kurt/gofpdf v1.16.2
 )
 
 require (

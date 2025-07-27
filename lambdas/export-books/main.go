@@ -22,6 +22,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/ecd/bookshelf-aws/pkg/auth"
 	"github.com/ecd/bookshelf-aws/pkg/models"
+	"github.com/jung-kurt/gofpdf"
 )
 
 const tableName = "books"
@@ -138,6 +139,144 @@ func generateJSON(books []models.Book) ([]byte, error) {
 	return json.MarshalIndent(books, "", "  ")
 }
 
+func generatePDF(books []models.Book) ([]byte, error) {
+	pdf := gofpdf.New("P", "mm", "A4", "")
+	pdf.AddPage()
+
+	// Add title
+	pdf.SetFont("Arial", "B", 20)
+	pdf.Cell(190, 12, "My Bookshelf")
+	pdf.Ln(20)
+
+	// Add metadata
+	pdf.SetFont("Arial", "", 10)
+	pdf.Cell(190, 8, fmt.Sprintf("Exported on: %s", time.Now().Format("January 2, 2006")))
+	pdf.Ln(8)
+	pdf.Cell(190, 8, fmt.Sprintf("Total books: %d", len(books)))
+	pdf.Ln(15)
+
+	// Group books by status
+	statusGroups := make(map[string][]models.Book)
+	for _, book := range books {
+		statusGroups[book.Status] = append(statusGroups[book.Status], book)
+	}
+
+	// Status order for display
+	statusOrder := []string{"Want to Read", "Currently Reading", "Read"}
+
+	for _, status := range statusOrder {
+		booksInStatus, exists := statusGroups[status]
+		if !exists || len(booksInStatus) == 0 {
+			continue
+		}
+
+		// Status header
+		pdf.SetFont("Arial", "B", 14)
+		pdf.Cell(190, 10, status)
+		pdf.Ln(12)
+
+		// Books in this status
+		pdf.SetFont("Arial", "", 10)
+		for _, book := range booksInStatus {
+			// Check if we need a new page
+			if pdf.GetY() > 250 {
+				pdf.AddPage()
+			}
+
+			// Book title
+			pdf.SetFont("Arial", "B", 11)
+			title := book.Title
+			if len(title) > 80 {
+				title = title[:80] + "..."
+			}
+			pdf.Cell(190, 6, title)
+			pdf.Ln(6)
+
+			// Author
+			pdf.SetFont("Arial", "", 10)
+			pdf.Cell(190, 5, fmt.Sprintf("by %s", book.Author))
+			pdf.Ln(5)
+
+			// Series if exists
+			if book.Series != "" {
+				pdf.Cell(190, 5, fmt.Sprintf("Series: %s", book.Series))
+				pdf.Ln(5)
+			}
+
+			// Rating if exists
+			if book.Rating != nil && *book.Rating > 0 {
+				stars := strings.Repeat("★", *book.Rating) + strings.Repeat("☆", 10-*book.Rating)
+				pdf.Cell(190, 5, fmt.Sprintf("Rating: %s (%d/10)", stars, *book.Rating))
+				pdf.Ln(5)
+			}
+
+			// Type
+			if book.Type != "" && book.Type != "book" {
+				pdf.Cell(190, 5, fmt.Sprintf("Type: %s", strings.Title(book.Type)))
+				pdf.Ln(5)
+			}
+
+			// Dates
+			if book.StartedAt != "" || book.FinishedAt != "" {
+				dateInfo := "Dates: "
+				if book.StartedAt != "" {
+					dateInfo += fmt.Sprintf("Started %s", book.StartedAt)
+				}
+				if book.FinishedAt != "" {
+					if book.StartedAt != "" {
+						dateInfo += ", "
+					}
+					dateInfo += fmt.Sprintf("Finished %s", book.FinishedAt)
+				}
+				pdf.Cell(190, 5, dateInfo)
+				pdf.Ln(5)
+			}
+
+			// Tags
+			if len(book.Tags) > 0 {
+				tagsStr := strings.Join(book.Tags, ", ")
+				if len(tagsStr) > 100 {
+					tagsStr = tagsStr[:100] + "..."
+				}
+				pdf.Cell(190, 5, fmt.Sprintf("Tags: %s", tagsStr))
+				pdf.Ln(5)
+			}
+
+			// Comments/Review
+			if book.Comments != "" || book.Review != "" {
+				comment := book.Comments
+				if book.Review != "" {
+					if comment != "" {
+						comment += " | Review: " + book.Review
+					} else {
+						comment = "Review: " + book.Review
+					}
+				}
+				if len(comment) > 150 {
+					comment = comment[:150] + "..."
+				}
+				pdf.SetFont("Arial", "I", 9)
+				pdf.Cell(190, 5, comment)
+				pdf.Ln(5)
+				pdf.SetFont("Arial", "", 10)
+			}
+
+			pdf.Ln(3) // Space between books
+		}
+
+		pdf.Ln(8) // Space between sections
+	}
+
+	// Create buffer and write PDF
+	var buf bytes.Buffer
+	err := pdf.Output(&buf)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate PDF: %v", err)
+	}
+
+	return buf.Bytes(), nil
+}
+
 func uploadToS3(ctx context.Context, data []byte, filename string) (string, error) {
 	if bucketName == "" {
 		return "", fmt.Errorf("EXPORTS_BUCKET_NAME environment variable not set")
@@ -205,13 +344,13 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	}
 
 	// Validate format
-	if exportReq.Format != "csv" && exportReq.Format != "json" {
+	if exportReq.Format != "csv" && exportReq.Format != "json" && exportReq.Format != "pdf" {
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusBadRequest,
 			Headers: map[string]string{
 				"Content-Type": "application/json",
 			},
-			Body: `{"error": "Invalid format. Supported formats: csv, json"}`,
+			Body: `{"error": "Invalid format. Supported formats: csv, json, pdf"}`,
 		}, nil
 	}
 
@@ -239,6 +378,9 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	case "json":
 		data, err = generateJSON(books)
 		fileExtension = "json"
+	case "pdf":
+		data, err = generatePDF(books)
+		fileExtension = "pdf"
 	}
 
 	if err != nil {
