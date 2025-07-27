@@ -14,11 +14,11 @@ import (
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/ecd/bookshelf-aws/pkg/auth"
+	"github.com/ecd/bookshelf-aws/pkg/models"
 )
 
 const tableName = "books"
@@ -27,24 +27,6 @@ var ddbClient *dynamodb.Client
 var bedrockClient *bedrockruntime.Client
 var logger *slog.Logger
 
-// Book represents a book record from DynamoDB
-type Book struct {
-	ID         string   `dynamodbav:"id"`
-	PK         string   `dynamodbav:"PK"`
-	SK         string   `dynamodbav:"SK"`
-	Title      string   `dynamodbav:"Title"`
-	Author     string   `dynamodbav:"Author"`
-	Series     string   `dynamodbav:"Series"`
-	Status     string   `dynamodbav:"status"`
-	Rating     *int     `dynamodbav:"rating,omitempty"`
-	Review     string   `dynamodbav:"review,omitempty"`
-	Tags       []string `dynamodbav:"tags,omitempty"`
-	StartedAt  string   `dynamodbav:"started_at,omitempty"`
-	FinishedAt string   `dynamodbav:"finished_at,omitempty"`
-	Thumbnail  string   `dynamodbav:"thumbnail"`
-	Type       string   `dynamodbav:"type,omitempty"`
-	Comments   string   `dynamodbav:"comments,omitempty"`
-}
 
 // Recommendation represents a book recommendation
 type Recommendation struct {
@@ -104,9 +86,9 @@ func init() {
 
 
 // getUserBooks fetches all books for a user from DynamoDB
-func getUserBooks(userID string) ([]Book, error) {
+func getUserBooks(userID string) ([]models.Book, error) {
 	startTime := time.Now()
-	userPK := "USER#" + userID
+	userPK := models.UserPK(userID)
 	
 	logger.Info("fetching user books from DynamoDB", 
 		"user_id", userID, 
@@ -132,8 +114,7 @@ func getUserBooks(userID string) ([]Book, error) {
 		return nil, fmt.Errorf("error querying DynamoDB: %v", err)
 	}
 
-	var books []Book
-	err = attributevalue.UnmarshalListOfMaps(queryOutput.Items, &books)
+	books, err := models.FromDynamoDBAttributeMapList(queryOutput.Items)
 	if err != nil {
 		logger.Error("error unmarshalling books", 
 			"error", err, 
@@ -151,7 +132,7 @@ func getUserBooks(userID string) ([]Book, error) {
 }
 
 // generateRecommendations uses Amazon Titan Text to generate book recommendations
-func generateRecommendations(books []Book) ([]Recommendation, error) {
+func generateRecommendations(books []models.Book) ([]Recommendation, error) {
 	startTime := time.Now()
 	
 	logger.Info("generating book recommendations", 

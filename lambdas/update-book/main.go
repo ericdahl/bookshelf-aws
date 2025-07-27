@@ -11,68 +11,14 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/ecd/bookshelf-aws/pkg/auth"
+	"github.com/ecd/bookshelf-aws/pkg/models"
 )
-
-const tableName = "books"
 
 // ddbClient is the DynamoDB client.
 var ddbClient *dynamodb.Client
-
-// BookUpdateRequest represents the request payload for updating a book.
-type BookUpdateRequest struct {
-	Title      *string  `json:"title,omitempty"`
-	Author     *string  `json:"author,omitempty"`
-	Series     *string  `json:"series,omitempty"`
-	Status     *string  `json:"status,omitempty"`
-	Rating     *int     `json:"rating,omitempty"`
-	Review     *string  `json:"review,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
-	StartedAt  *string  `json:"started_at,omitempty"`
-	FinishedAt *string  `json:"finished_at,omitempty"`
-	Thumbnail  *string  `json:"thumbnail,omitempty"`
-	Type       *string  `json:"type,omitempty"`
-	Comments   *string  `json:"comments,omitempty"`
-}
-
-// Book represents a book record for DynamoDB.
-type Book struct {
-	PK         string   `dynamodbav:"PK"`
-	SK         string   `dynamodbav:"SK"`
-	ID         string   `dynamodbav:"id"`
-	Title      string   `dynamodbav:"Title"`
-	Author     string   `dynamodbav:"Author"`
-	Series     string   `dynamodbav:"Series,omitempty"`
-	Status     string   `dynamodbav:"status"`
-	Rating     *int     `dynamodbav:"rating,omitempty"`
-	Review     string   `dynamodbav:"review,omitempty"`
-	Tags       []string `dynamodbav:"tags,omitempty"`
-	StartedAt  string   `dynamodbav:"started_at,omitempty"`
-	FinishedAt string   `dynamodbav:"finished_at,omitempty"`
-	Thumbnail  string   `dynamodbav:"thumbnail,omitempty"`
-	Type       string   `dynamodbav:"type,omitempty"`
-	Comments   string   `dynamodbav:"comments,omitempty"`
-}
-
-// APIBook is the structure for the API response.
-type APIBook struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	Author     string   `json:"author"`
-	Series     string   `json:"series,omitempty"`
-	Status     string   `json:"status"`
-	Rating     *int     `json:"rating,omitempty"`
-	Review     string   `json:"review,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
-	StartedAt  string   `json:"started_at,omitempty"`
-	FinishedAt string   `json:"finished_at,omitempty"`
-	Thumbnail  string   `json:"thumbnail"`
-	Type       string   `json:"type,omitempty"`
-	Comments   string   `json:"comments,omitempty"`
-}
 
 func init() {
 	cfg, err := config.LoadDefaultConfig(context.TODO())
@@ -106,7 +52,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	// Parse the request body
-	var updateRequest BookUpdateRequest
+	var updateRequest models.UpdateRequest
 	if err := json.Unmarshal([]byte(request.Body), &updateRequest); err != nil {
 		slog.Error("Error parsing request body", "error", err)
 		return events.APIGatewayProxyResponse{
@@ -115,28 +61,15 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 		}, nil
 	}
 
-	// Validate status if provided
-	if updateRequest.Status != nil {
-		validStatuses := map[string]bool{
-			"WANT_TO_READ": true,
-			"READING":      true,
-			"READ":         true,
-		}
-		if !validStatuses[*updateRequest.Status] {
-			return events.APIGatewayProxyResponse{
-				StatusCode: http.StatusBadRequest,
-				Body:       "Invalid status. Must be one of: WANT_TO_READ, READING, READ",
-			}, nil
-		}
-	}
 
 	// First, get the existing book to ensure it exists and belongs to this user
-	tableNameVar := tableName
+	tableNameVar := "books"
+	pk, sk := models.DynamoDBKeys(userID, bookID)
 	getInput := &dynamodb.GetItemInput{
 		TableName: &tableNameVar,
 		Key: map[string]types.AttributeValue{
-			"PK": &types.AttributeValueMemberS{Value: "USER#" + userID},
-			"SK": &types.AttributeValueMemberS{Value: "BOOK#" + bookID},
+			"PK": &types.AttributeValueMemberS{Value: pk},
+			"SK": &types.AttributeValueMemberS{Value: sk},
 		},
 	}
 
@@ -157,8 +90,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	// Unmarshal existing book
-	var existingBook Book
-	err = attributevalue.UnmarshalMap(getResult.Item, &existingBook)
+	existingBook, err := models.FromDynamoDBAttributeMap(getResult.Item)
 	if err != nil {
 		slog.Error("Error unmarshalling existing book", "error", err, "userID", userID, "bookID", bookID)
 		return events.APIGatewayProxyResponse{
@@ -168,46 +100,16 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	// Update the book with new values
-	updatedBook := existingBook
-	if updateRequest.Title != nil {
-		updatedBook.Title = *updateRequest.Title
-	}
-	if updateRequest.Author != nil {
-		updatedBook.Author = *updateRequest.Author
-	}
-	if updateRequest.Series != nil {
-		updatedBook.Series = *updateRequest.Series
-	}
-	if updateRequest.Status != nil {
-		updatedBook.Status = *updateRequest.Status
-	}
-	if updateRequest.Rating != nil {
-		updatedBook.Rating = updateRequest.Rating
-	}
-	if updateRequest.Review != nil {
-		updatedBook.Review = *updateRequest.Review
-	}
-	if updateRequest.Tags != nil {
-		updatedBook.Tags = updateRequest.Tags
-	}
-	if updateRequest.StartedAt != nil {
-		updatedBook.StartedAt = *updateRequest.StartedAt
-	}
-	if updateRequest.FinishedAt != nil {
-		updatedBook.FinishedAt = *updateRequest.FinishedAt
-	}
-	if updateRequest.Thumbnail != nil {
-		updatedBook.Thumbnail = *updateRequest.Thumbnail
-	}
-	if updateRequest.Type != nil {
-		updatedBook.Type = *updateRequest.Type
-	}
-	if updateRequest.Comments != nil {
-		updatedBook.Comments = *updateRequest.Comments
+	if err := existingBook.ApplyUpdate(updateRequest); err != nil {
+		slog.Error("Error validating update request", "error", err, "userID", userID, "bookID", bookID)
+		return events.APIGatewayProxyResponse{
+			StatusCode: http.StatusBadRequest,
+			Body:       err.Error(),
+		}, nil
 	}
 
 	// Marshal the updated book to DynamoDB attributes
-	item, err := attributevalue.MarshalMap(updatedBook)
+	item, err := existingBook.DynamoDBAttributeMap()
 	if err != nil {
 		slog.Error("Error marshalling updated book to DynamoDB attributes", "error", err, "userID", userID, "bookID", bookID)
 		return events.APIGatewayProxyResponse{
@@ -232,21 +134,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	// Create the API response
-	apiBook := APIBook{
-		ID:         updatedBook.ID,
-		Title:      updatedBook.Title,
-		Author:     updatedBook.Author,
-		Series:     updatedBook.Series,
-		Status:     updatedBook.Status,
-		Rating:     updatedBook.Rating,
-		Review:     updatedBook.Review,
-		Tags:       updatedBook.Tags,
-		StartedAt:  updatedBook.StartedAt,
-		FinishedAt: updatedBook.FinishedAt,
-		Thumbnail:  updatedBook.Thumbnail,
-		Type:       updatedBook.Type,
-		Comments:   updatedBook.Comments,
-	}
+	apiBook := existingBook.ToAPIResponse()
 
 	body, err := json.Marshal(apiBook)
 	if err != nil {

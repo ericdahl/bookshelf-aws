@@ -12,10 +12,10 @@ import (
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/ecd/bookshelf-aws/pkg/auth"
+	"github.com/ecd/bookshelf-aws/pkg/models"
 )
 
 const tableName = "books"
@@ -23,41 +23,6 @@ const tableName = "books"
 // ddbClient is the DynamoDB client.
 var ddbClient *dynamodb.Client
 
-// Book represents a book record from DynamoDB.
-type Book struct {
-	ID         string   `dynamodbav:"id"`
-	PK         string   `dynamodbav:"PK"`
-	SK         string   `dynamodbav:"SK"`
-	Title      string   `dynamodbav:"Title"`
-	Author     string   `dynamodbav:"Author"`
-	Series     string   `dynamodbav:"Series"`
-	Status     string   `dynamodbav:"status"`
-	Rating     *int     `dynamodbav:"rating,omitempty"`
-	Review     string   `dynamodbav:"review,omitempty"`
-	Tags       []string `dynamodbav:"tags,omitempty"`
-	StartedAt  string   `dynamodbav:"started_at,omitempty"`
-	FinishedAt string   `dynamodbav:"finished_at,omitempty"`
-	Thumbnail  string   `dynamodbav:"thumbnail"`
-	Type       string   `dynamodbav:"type,omitempty"`
-	Comments   string   `dynamodbav:"comments,omitempty"`
-}
-
-// APIBook is the structure for the API response.
-type APIBook struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	Author     string   `json:"author"`
-	Series     string   `json:"series"`
-	Status     string   `json:"status"`
-	Rating     *int     `json:"rating,omitempty"`
-	Review     string   `json:"review,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
-	StartedAt  string   `json:"started_at,omitempty"`
-	FinishedAt string   `json:"finished_at,omitempty"`
-	Thumbnail  string   `json:"thumbnail"`
-	Type       string   `json:"type,omitempty"`
-	Comments   string   `json:"comments,omitempty"`
-}
 
 func init() {
 	cfg, err := config.LoadDefaultConfig(context.TODO())
@@ -84,9 +49,9 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 
 	status, statusOK := request.QueryStringParameters["status"]
 	tableNameVar := tableName
-	userPK := "USER#" + userID
+	userPK := models.UserPK(userID)
 
-	var books []Book
+	var books []models.Book
 
 	if statusOK {
 		// If status is provided, we need to query the user's books and filter by status
@@ -111,7 +76,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 		}
 		if err == nil {
 			slog.Debug("DynamoDB items retrieved", "items", queryOutput.Items)
-			err = attributevalue.UnmarshalListOfMaps(queryOutput.Items, &books)
+			books, err = models.FromDynamoDBAttributeMapList(queryOutput.Items)
 			if err != nil {
 				slog.Error("Error unmarshalling items", "error", err)
 			}
@@ -129,7 +94,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 		var queryOutput *dynamodb.QueryOutput
 		queryOutput, err = ddbClient.Query(context.TODO(), queryInput)
 		if err == nil {
-			err = attributevalue.UnmarshalListOfMaps(queryOutput.Items, &books)
+			books, err = models.FromDynamoDBAttributeMapList(queryOutput.Items)
 		}
 	}
 
@@ -142,7 +107,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	if statusOK && len(books) == 0 {
-		body, _ := json.Marshal([]APIBook{})
+		body, _ := json.Marshal([]models.APIResponse{})
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusOK,
 			Headers: map[string]string{
@@ -153,24 +118,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	// Map to API response structure
-	apiBooks := make([]APIBook, len(books))
-	for i, book := range books {
-		apiBooks[i] = APIBook{
-			ID:         book.ID,
-			Title:      book.Title,
-			Author:     book.Author,
-			Series:     book.Series,
-			Status:     book.Status,
-			Rating:     book.Rating,
-			Review:     book.Review,
-			Tags:       book.Tags,
-			StartedAt:  book.StartedAt,
-			FinishedAt: book.FinishedAt,
-			Thumbnail:  book.Thumbnail,
-			Type:       book.Type,
-			Comments:   book.Comments,
-		}
-	}
+	apiBooks := models.ToAPIResponseList(books)
 
 	body, err := json.Marshal(apiBooks)
 	if err != nil {

@@ -17,38 +17,20 @@ import (
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/ecd/bookshelf-aws/pkg/auth"
+	"github.com/ecd/bookshelf-aws/pkg/models"
 )
 
 const tableName = "books"
 
 var (
-	ddbClient *dynamodb.Client
-	s3Client  *s3.Client
+	ddbClient  *dynamodb.Client
+	s3Client   *s3.Client
 	bucketName = os.Getenv("EXPORTS_BUCKET_NAME")
 )
-
-type Book struct {
-	ID         string   `dynamodbav:"id" json:"id"`
-	PK         string   `dynamodbav:"PK" json:"-"`
-	SK         string   `dynamodbav:"SK" json:"-"`
-	Title      string   `dynamodbav:"Title" json:"title"`
-	Author     string   `dynamodbav:"Author" json:"author"`
-	Series     string   `dynamodbav:"Series" json:"series"`
-	Status     string   `dynamodbav:"status" json:"status"`
-	Rating     *int     `dynamodbav:"rating,omitempty" json:"rating,omitempty"`
-	Review     string   `dynamodbav:"review,omitempty" json:"review,omitempty"`
-	Tags       []string `dynamodbav:"tags,omitempty" json:"tags,omitempty"`
-	StartedAt  string   `dynamodbav:"started_at,omitempty" json:"started_at,omitempty"`
-	FinishedAt string   `dynamodbav:"finished_at,omitempty" json:"finished_at,omitempty"`
-	Thumbnail  string   `dynamodbav:"thumbnail" json:"thumbnail"`
-	Type       string   `dynamodbav:"type,omitempty" json:"type,omitempty"`
-	Comments   string   `dynamodbav:"comments,omitempty" json:"comments,omitempty"`
-}
 
 type ExportRequest struct {
 	Format  string            `json:"format"`
@@ -72,10 +54,9 @@ func init() {
 	s3Client = s3.NewFromConfig(cfg)
 }
 
+func getAllUserBooks(ctx context.Context, userID string, filters map[string]string) ([]models.Book, error) {
+	userPK := models.UserPK(userID)
 
-func getAllUserBooks(ctx context.Context, userID string, filters map[string]string) ([]Book, error) {
-	userPK := "USER#" + userID
-	
 	queryInput := &dynamodb.QueryInput{
 		TableName:              aws.String(tableName),
 		KeyConditionExpression: aws.String("PK = :pk"),
@@ -98,8 +79,7 @@ func getAllUserBooks(ctx context.Context, userID string, filters map[string]stri
 		return nil, fmt.Errorf("failed to query books: %v", err)
 	}
 
-	var books []Book
-	err = attributevalue.UnmarshalListOfMaps(result.Items, &books)
+	books, err := models.FromDynamoDBAttributeMapList(result.Items)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unmarshal books: %v", err)
 	}
@@ -107,14 +87,14 @@ func getAllUserBooks(ctx context.Context, userID string, filters map[string]stri
 	return books, nil
 }
 
-func generateCSV(books []Book) ([]byte, error) {
+func generateCSV(books []models.Book) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)
 
 	// Write header
 	header := []string{
-		"Title", "Author", "Series", "Status", "Rating", 
-		"Started Date", "Finished Date", "Tags", "Type", 
+		"Title", "Author", "Series", "Status", "Rating",
+		"Started Date", "Finished Date", "Tags", "Type",
 		"Review", "Comments", "Thumbnail",
 	}
 	if err := writer.Write(header); err != nil {
@@ -127,9 +107,9 @@ func generateCSV(books []Book) ([]byte, error) {
 		if book.Rating != nil {
 			rating = strconv.Itoa(*book.Rating)
 		}
-		
+
 		tags := strings.Join(book.Tags, "; ")
-		
+
 		record := []string{
 			book.Title,
 			book.Author,
@@ -144,7 +124,7 @@ func generateCSV(books []Book) ([]byte, error) {
 			book.Comments,
 			book.Thumbnail,
 		}
-		
+
 		if err := writer.Write(record); err != nil {
 			return nil, err
 		}
@@ -154,7 +134,7 @@ func generateCSV(books []Book) ([]byte, error) {
 	return buf.Bytes(), writer.Error()
 }
 
-func generateJSON(books []Book) ([]byte, error) {
+func generateJSON(books []models.Book) ([]byte, error) {
 	return json.MarshalIndent(books, "", "  ")
 }
 
@@ -251,7 +231,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Generate export data
 	var data []byte
 	var fileExtension string
-	
+
 	switch exportReq.Format {
 	case "csv":
 		data, err = generateCSV(books)
@@ -323,7 +303,7 @@ func main() {
 		// Local testing
 		fmt.Println("--- Local execution mode ---")
 		fmt.Println("Set EXPORTS_BUCKET_NAME environment variable for S3 operations")
-		
+
 		// Create a test request
 		testReq := events.APIGatewayProxyRequest{
 			Body: `{"format": "csv"}`,
@@ -337,13 +317,13 @@ func main() {
 				},
 			},
 		}
-		
+
 		response, err := handler(context.Background(), testReq)
 		if err != nil {
 			slog.Error("handler failed", "error", err)
 			os.Exit(1)
 		}
-		
+
 		fmt.Printf("Status Code: %d\n", response.StatusCode)
 		fmt.Printf("Response Body: %s\n", response.Body)
 	} else {

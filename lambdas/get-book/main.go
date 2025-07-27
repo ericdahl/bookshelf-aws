@@ -11,45 +11,12 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/ecd/bookshelf-aws/pkg/auth"
+	"github.com/ecd/bookshelf-aws/pkg/models"
 )
 
-type Book struct {
-	PK         string   `dynamodbav:"PK"`
-	SK         string   `dynamodbav:"SK"`
-	ID         string   `dynamodbav:"id"`
-	Title      string   `dynamodbav:"Title"`
-	Author     string   `dynamodbav:"Author"`
-	Series     string   `dynamodbav:"Series,omitempty"`
-	Status     string   `dynamodbav:"status"`
-	Rating     *int     `dynamodbav:"rating,omitempty"`
-	Review     string   `dynamodbav:"review,omitempty"`
-	Tags       []string `dynamodbav:"tags,omitempty"`
-	StartedAt  string   `dynamodbav:"started_at,omitempty"`
-	FinishedAt string   `dynamodbav:"finished_at,omitempty"`
-	Thumbnail  string   `dynamodbav:"thumbnail,omitempty"`
-	Type       string   `dynamodbav:"type,omitempty"`
-	Comments   string   `dynamodbav:"comments,omitempty"`
-}
-
-type APIBook struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	Author     string   `json:"author"`
-	Series     string   `json:"series,omitempty"`
-	Status     string   `json:"status"`
-	Rating     *int     `json:"rating,omitempty"`
-	Review     string   `json:"review,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
-	StartedAt  string   `json:"started_at,omitempty"`
-	FinishedAt string   `json:"finished_at,omitempty"`
-	Thumbnail  string   `json:"thumbnail"`
-	Type       string   `json:"type,omitempty"`
-	Comments   string   `json:"comments,omitempty"`
-}
 
 
 func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
@@ -76,11 +43,12 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	client := dynamodb.NewFromConfig(cfg)
 
+	pk, sk := models.DynamoDBKeys(userID, id)
 	input := &dynamodb.GetItemInput{
 		TableName: &[]string{"books"}[0],
 		Key: map[string]types.AttributeValue{
-			"PK": &types.AttributeValueMemberS{Value: "USER#" + userID},
-			"SK": &types.AttributeValueMemberS{Value: "BOOK#" + id},
+			"PK": &types.AttributeValueMemberS{Value: pk},
+			"SK": &types.AttributeValueMemberS{Value: sk},
 		},
 	}
 
@@ -94,29 +62,14 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 		return events.APIGatewayProxyResponse{StatusCode: 404, Body: "book not found"}, nil
 	}
 
-	var book Book
-	err = attributevalue.UnmarshalMap(result.Item, &book)
+	book, err := models.FromDynamoDBAttributeMap(result.Item)
 	if err != nil {
 		slog.Error("Failed to unmarshal book data", "error", err, "user_id", userID, "book_id", id)
 		return events.APIGatewayProxyResponse{StatusCode: 500, Body: "Internal Server Error"}, nil
 	}
 
 	// Create the API response
-	apiBook := APIBook{
-		ID:         book.ID,
-		Title:      book.Title,
-		Author:     book.Author,
-		Series:     book.Series,
-		Status:     book.Status,
-		Rating:     book.Rating,
-		Review:     book.Review,
-		Tags:       book.Tags,
-		StartedAt:  book.StartedAt,
-		FinishedAt: book.FinishedAt,
-		Thumbnail:  book.Thumbnail,
-		Type:       book.Type,
-		Comments:   book.Comments,
-	}
+	apiBook := book.ToAPIResponse()
 
 	body, err := json.Marshal(apiBook)
 	if err != nil {

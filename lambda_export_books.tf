@@ -16,13 +16,13 @@ resource "null_resource" "export_books_build" {
 resource "aws_lambda_function" "export_books" {
   depends_on = [null_resource.export_books_build]
 
-  filename         = "lambdas/export-books/function.zip"
-  function_name    = "bookshelf-export-books"
-  role            = aws_iam_role.export_books_lambda.arn
-  handler         = "bootstrap"
-  runtime         = "provided.al2"
-  timeout         = 30
-  memory_size     = 256
+  filename      = "lambdas/export-books/function.zip"
+  function_name = "bookshelf-export-books"
+  role          = aws_iam_role.export_books_lambda.arn
+  handler       = "bootstrap"
+  runtime       = "provided.al2"
+  timeout       = 30
+  memory_size   = 256
 
   environment {
     variables = {
@@ -37,7 +37,7 @@ resource "aws_lambda_function" "export_books" {
 data "archive_file" "export_books_zip" {
   depends_on  = [null_resource.export_books_build]
   type        = "zip"
-  source_file = "lambdas/export-books/dist/bootstrap"
+  source_file = "lambdas/export-books/bin/bootstrap"
   output_path = "lambdas/export-books/function.zip"
 }
 
