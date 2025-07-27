@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -65,7 +65,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Make the HTTP request to Google Books API
 	resp, err := http.Get(googleBooksURL)
 	if err != nil {
-		log.Printf("Error calling Google Books API: %v", err)
+		slog.Error("Failed to call Google Books API", "error", err, "url", googleBooksURL)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -79,7 +79,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Read the response body
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		log.Printf("Error reading Google Books API response: %v", err)
+		slog.Error("Failed to read Google Books API response", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -92,7 +92,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Parse the Google Books response
 	var googleResponse GoogleBooksResponse
 	if err := json.Unmarshal(body, &googleResponse); err != nil {
-		log.Printf("Error parsing Google Books API response: %v", err)
+		slog.Error("Failed to parse Google Books API response", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -131,7 +131,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Marshal the results
 	responseBody, err := json.Marshal(searchResults)
 	if err != nil {
-		log.Printf("Error marshalling search results: %v", err)
+		slog.Error("Failed to marshal search results", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -163,7 +163,8 @@ func main() {
 		// Call the handler directly.
 		response, err := handler(request)
 		if err != nil {
-			log.Fatalf("FATAL: handler failed: %v", err)
+			slog.Error("Handler failed during local execution", "error", err)
+			os.Exit(1)
 		}
 
 		// Print the response body to stdout.

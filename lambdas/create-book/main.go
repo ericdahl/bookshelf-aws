@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -76,7 +76,8 @@ type APIBook struct {
 func init() {
 	cfg, err := config.LoadDefaultConfig(context.TODO())
 	if err != nil {
-		log.Fatalf("unable to load SDK config, %v", err)
+		slog.Error("Unable to load SDK config", "error", err)
+		os.Exit(1)
 	}
 	ddbClient = dynamodb.NewFromConfig(cfg)
 }
@@ -87,7 +88,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Extract user ID from JWT claims
 	userID, err := auth.GetUserID(request)
 	if err != nil {
-		log.Printf("Error extracting user ID: %v", err)
+		slog.Error("Error extracting user ID", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusUnauthorized,
 			Body:       "Unauthorized: Could not extract user ID",
@@ -97,7 +98,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Parse the request body
 	var bookRequest BookRequest
 	if err := json.Unmarshal([]byte(request.Body), &bookRequest); err != nil {
-		log.Printf("Error parsing request body: %v", err)
+		slog.Error("Error parsing request body", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusBadRequest,
 			Body:       "Invalid request body",
@@ -159,7 +160,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Marshal the book to DynamoDB attributes
 	item, err := attributevalue.MarshalMap(book)
 	if err != nil {
-		log.Printf("Error marshalling book to DynamoDB attributes: %v", err)
+		slog.Error("Error marshalling book to DynamoDB attributes", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error",
@@ -175,7 +176,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 
 	_, err = ddbClient.PutItem(context.TODO(), putInput)
 	if err != nil {
-		log.Printf("Error putting item to DynamoDB: %v", err)
+		slog.Error("Error putting item to DynamoDB", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error",
@@ -201,7 +202,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 
 	body, err := json.Marshal(apiBook)
 	if err != nil {
-		log.Printf("Error marshalling JSON: %v", err)
+		slog.Error("Error marshalling JSON response", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error",
@@ -236,7 +237,8 @@ func main() {
 		// Call the handler directly.
 		response, err := handler(request)
 		if err != nil {
-			log.Fatalf("FATAL: handler failed: %v", err)
+			slog.Error("Handler failed", "error", err)
+			os.Exit(1)
 		}
 
 		// Print the response details to stdout.

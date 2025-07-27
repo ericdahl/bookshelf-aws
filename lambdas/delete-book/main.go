@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -23,7 +23,8 @@ var ddbClient *dynamodb.Client
 func init() {
 	cfg, err := config.LoadDefaultConfig(context.TODO())
 	if err != nil {
-		log.Fatalf("unable to load SDK config, %v", err)
+		slog.Error("unable to load SDK config", "error", err)
+		os.Exit(1)
 	}
 	ddbClient = dynamodb.NewFromConfig(cfg)
 }
@@ -34,7 +35,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Extract user ID from JWT claims
 	userID, err := auth.GetUserID(request)
 	if err != nil {
-		log.Printf("Error extracting user ID: %v", err)
+		slog.Error("Error extracting user ID", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusUnauthorized,
 			Body:       "Unauthorized: Could not extract user ID",
@@ -62,7 +63,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 
 	getResult, err := ddbClient.GetItem(context.TODO(), getInput)
 	if err != nil {
-		log.Printf("Error getting item from DynamoDB: %v", err)
+		slog.Error("Error getting item from DynamoDB", "error", err, "userID", userID, "bookID", bookID)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error",
@@ -87,7 +88,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 
 	_, err = ddbClient.DeleteItem(context.TODO(), deleteInput)
 	if err != nil {
-		log.Printf("Error deleting item from DynamoDB: %v", err)
+		slog.Error("Error deleting item from DynamoDB", "error", err, "userID", userID, "bookID", bookID)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error",
@@ -117,7 +118,8 @@ func main() {
 		// Call the handler directly.
 		response, err := handler(request)
 		if err != nil {
-			log.Fatalf("FATAL: handler failed: %v", err)
+			slog.Error("FATAL: handler failed", "error", err)
+			os.Exit(1)
 		}
 
 		// Print the response details to stdout.

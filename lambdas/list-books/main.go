@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -62,7 +62,8 @@ type APIBook struct {
 func init() {
 	cfg, err := config.LoadDefaultConfig(context.TODO())
 	if err != nil {
-		log.Fatalf("unable to load SDK config, %v", err)
+		slog.Error("unable to load SDK config", "error", err)
+		os.Exit(1)
 	}
 	ddbClient = dynamodb.NewFromConfig(cfg)
 }
@@ -74,7 +75,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	// Extract user ID from JWT claims
 	userID, err := auth.GetUserID(request)
 	if err != nil {
-		log.Printf("Error extracting user ID: %v", err)
+		slog.Error("Error extracting user ID", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusUnauthorized,
 			Body:       "Unauthorized: Could not extract user ID",
@@ -106,13 +107,13 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 		var queryOutput *dynamodb.QueryOutput
 		queryOutput, err = ddbClient.Query(context.TODO(), queryInput)
 		if err != nil {
-			log.Printf("Error querying DynamoDB: %v", err)
+			slog.Error("Error querying DynamoDB", "error", err)
 		}
 		if err == nil {
-			log.Printf("DynamoDB items: %v", queryOutput.Items)
+			slog.Debug("DynamoDB items retrieved", "items", queryOutput.Items)
 			err = attributevalue.UnmarshalListOfMaps(queryOutput.Items, &books)
 			if err != nil {
-				log.Printf("Error unmarshalling items: %v", err)
+				slog.Error("Error unmarshalling items", "error", err)
 			}
 		}
 	} else {
@@ -133,7 +134,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 	}
 
 	if err != nil {
-		log.Printf("Error processing DynamoDB request: %v", err)
+		slog.Error("Error processing DynamoDB request", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error: Could not process book data",
@@ -173,7 +174,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 
 	body, err := json.Marshal(apiBooks)
 	if err != nil {
-		log.Printf("Error marshalling JSON: %v", err)
+		slog.Error("Error marshalling JSON", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Body:       "Internal Server Error",
@@ -198,7 +199,8 @@ func main() {
 		// Call the handler directly.
 		response, err := handler(request)
 		if err != nil {
-			log.Fatalf("FATAL: handler failed: %v", err)
+			slog.Error("FATAL: handler failed", "error", err)
+			os.Exit(1)
 		}
 
 		// Print the response body to stdout.

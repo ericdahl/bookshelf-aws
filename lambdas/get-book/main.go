@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -56,7 +56,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	// Extract user ID from JWT claims
 	userID, err := auth.GetUserID(request)
 	if err != nil {
-		log.Printf("Error extracting user ID: %v", err)
+		slog.Error("Failed to extract user ID", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusUnauthorized,
 			Body:       "Unauthorized: Could not extract user ID",
@@ -70,7 +70,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
-		log.Printf("failed to load configuration, %v", err)
+		slog.Error("Failed to load AWS configuration", "error", err)
 		return events.APIGatewayProxyResponse{StatusCode: 500}, nil
 	}
 
@@ -86,7 +86,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	result, err := client.GetItem(ctx, input)
 	if err != nil {
-		log.Printf("failed to get item, %v", err)
+		slog.Error("Failed to get item from DynamoDB", "error", err, "user_id", userID, "book_id", id)
 		return events.APIGatewayProxyResponse{StatusCode: 500}, nil
 	}
 
@@ -97,7 +97,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	var book Book
 	err = attributevalue.UnmarshalMap(result.Item, &book)
 	if err != nil {
-		log.Printf("Error unmarshalling book: %v", err)
+		slog.Error("Failed to unmarshal book data", "error", err, "user_id", userID, "book_id", id)
 		return events.APIGatewayProxyResponse{StatusCode: 500, Body: "Internal Server Error"}, nil
 	}
 
@@ -120,7 +120,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	body, err := json.Marshal(apiBook)
 	if err != nil {
-		log.Printf("failed to marshal book, %v", err)
+		slog.Error("Failed to marshal book response", "error", err, "user_id", userID, "book_id", id)
 		return events.APIGatewayProxyResponse{StatusCode: 500}, nil
 	}
 
@@ -144,7 +144,8 @@ func main() {
 		// Call the handler directly.
 		response, err := HandleRequest(context.Background(), request)
 		if err != nil {
-			log.Fatalf("FATAL: handler failed: %v", err)
+			slog.Error("Handler failed during local execution", "error", err)
+			os.Exit(1)
 		}
 
 		// Print the response details to stdout.

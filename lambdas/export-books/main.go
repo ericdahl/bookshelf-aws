@@ -6,7 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
@@ -65,7 +65,8 @@ type ExportResponse struct {
 func init() {
 	cfg, err := config.LoadDefaultConfig(context.TODO())
 	if err != nil {
-		log.Fatalf("unable to load SDK config, %v", err)
+		slog.Error("unable to load SDK config", "error", err)
+		os.Exit(1)
 	}
 	ddbClient = dynamodb.NewFromConfig(cfg)
 	s3Client = s3.NewFromConfig(cfg)
@@ -194,7 +195,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Extract user ID from JWT claims
 	userID, err := auth.GetUserID(request)
 	if err != nil {
-		log.Printf("Error extracting user ID: %v", err)
+		slog.Error("failed to extract user ID", "error", err)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusUnauthorized,
 			Headers: map[string]string{
@@ -237,7 +238,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Get all user's books
 	books, err := getAllUserBooks(ctx, userID, exportReq.Filters)
 	if err != nil {
-		log.Printf("Error getting user books: %v", err)
+		slog.Error("failed to get user books", "error", err, "user_id", userID)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -261,7 +262,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	}
 
 	if err != nil {
-		log.Printf("Error generating export data: %v", err)
+		slog.Error("failed to generate export data", "error", err, "format", exportReq.Format, "user_id", userID)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -278,7 +279,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Upload to S3 and get signed URL
 	downloadURL, err := uploadToS3(ctx, data, filename)
 	if err != nil {
-		log.Printf("Error uploading to S3: %v", err)
+		slog.Error("failed to upload to S3", "error", err, "filename", filename, "user_id", userID)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -298,7 +299,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 
 	responseBody, err := json.Marshal(response)
 	if err != nil {
-		log.Printf("Error marshalling response: %v", err)
+		slog.Error("failed to marshal response", "error", err, "user_id", userID)
 		return events.APIGatewayProxyResponse{
 			StatusCode: http.StatusInternalServerError,
 			Headers: map[string]string{
@@ -339,7 +340,8 @@ func main() {
 		
 		response, err := handler(context.Background(), testReq)
 		if err != nil {
-			log.Fatalf("FATAL: handler failed: %v", err)
+			slog.Error("handler failed", "error", err)
+			os.Exit(1)
 		}
 		
 		fmt.Printf("Status Code: %d\n", response.StatusCode)
