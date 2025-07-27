@@ -21,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/ecd/bookshelf-aws/pkg/auth"
 )
 
 const tableName = "books"
@@ -70,30 +71,6 @@ func init() {
 	s3Client = s3.NewFromConfig(cfg)
 }
 
-func getUserID(request events.APIGatewayProxyRequest) (string, error) {
-	jwt, ok := request.RequestContext.Authorizer["jwt"].(map[string]interface{})
-	if !ok {
-		log.Printf("Authorizer context: %+v", request.RequestContext.Authorizer)
-		return "", fmt.Errorf("no jwt found in authorizer context")
-	}
-	
-	claims, ok := jwt["claims"].(map[string]interface{})
-	if !ok {
-		log.Printf("JWT context: %+v", jwt)
-		return "", fmt.Errorf("no claims found in jwt context")
-	}
-	
-	if sub, ok := claims["sub"].(string); ok {
-		return sub, nil
-	}
-	
-	if cognitoUsername, ok := claims["cognito:username"].(string); ok {
-		return cognitoUsername, nil
-	}
-	
-	log.Printf("Claims: %+v", claims)
-	return "", fmt.Errorf("no user ID found in JWT claims")
-}
 
 func getAllUserBooks(ctx context.Context, userID string, filters map[string]string) ([]Book, error) {
 	userPK := "USER#" + userID
@@ -215,7 +192,7 @@ func uploadToS3(ctx context.Context, data []byte, filename string) (string, erro
 
 func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
 	// Extract user ID from JWT claims
-	userID, err := getUserID(request)
+	userID, err := auth.GetUserID(request)
 	if err != nil {
 		log.Printf("Error extracting user ID: %v", err)
 		return events.APIGatewayProxyResponse{

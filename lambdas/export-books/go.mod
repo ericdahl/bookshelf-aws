@@ -11,6 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.19.6
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.44.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.70.0
+	github.com/ecd/bookshelf-aws/pkg/auth v0.0.0
 )
 
 require (
@@ -33,3 +34,5 @@ require (
 	github.com/aws/smithy-go v1.22.4 // indirect
 	github.com/stretchr/testify v1.8.4 // indirect
 )
+
+replace github.com/ecd/bookshelf-aws/pkg/auth => ../../pkg/auth

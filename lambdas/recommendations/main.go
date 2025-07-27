@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/ecd/bookshelf-aws/pkg/auth"
 )
 
 const tableName = "books"
@@ -101,34 +102,6 @@ func init() {
 	logger.Info("Lambda initialized successfully")
 }
 
-// getUserID extracts the user ID from the JWT claims in the request context
-func getUserID(request events.APIGatewayProxyRequest) (string, error) {
-	jwt, ok := request.RequestContext.Authorizer["jwt"].(map[string]interface{})
-	if !ok {
-		logger.Warn("no jwt found in authorizer context", 
-			"authorizer_context", request.RequestContext.Authorizer)
-		return "", fmt.Errorf("no jwt found in authorizer context")
-	}
-	
-	claims, ok := jwt["claims"].(map[string]interface{})
-	if !ok {
-		logger.Warn("no claims found in jwt context", "jwt_context", jwt)
-		return "", fmt.Errorf("no claims found in jwt context")
-	}
-	
-	if sub, ok := claims["sub"].(string); ok {
-		logger.Debug("extracted user ID from sub claim", "user_id", sub)
-		return sub, nil
-	}
-	
-	if cognitoUsername, ok := claims["cognito:username"].(string); ok {
-		logger.Debug("extracted user ID from cognito:username claim", "user_id", cognitoUsername)
-		return cognitoUsername, nil
-	}
-	
-	logger.Warn("no user ID found in JWT claims", "claims", claims)
-	return "", fmt.Errorf("no user ID found in JWT claims")
-}
 
 // getUserBooks fetches all books for a user from DynamoDB
 func getUserBooks(userID string) ([]Book, error) {
@@ -436,7 +409,7 @@ func handler(request events.APIGatewayProxyRequest) (events.APIGatewayProxyRespo
 		"method", request.HTTPMethod)
 
 	// Extract user ID from JWT claims
-	userID, err := getUserID(request)
+	userID, err := auth.GetUserID(request)
 	if err != nil {
 		logger.Warn("error extracting user ID", 
 			"error", err,

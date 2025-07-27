@@ -8,6 +8,7 @@ require (
 	github.com/aws/aws-lambda-go v1.47.0
 	github.com/aws/aws-sdk-go-v2/config v1.29.17
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.43.4
+	github.com/ecd/bookshelf-aws/pkg/auth v0.0.0
 )
 
 require (
@@ -25,3 +26,5 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.34.0 // indirect
 	github.com/aws/smithy-go v1.22.4 // indirect
 )
+
+replace github.com/ecd/bookshelf-aws/pkg/auth => ../../pkg/auth
