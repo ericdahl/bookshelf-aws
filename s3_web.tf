@@ -93,13 +93,13 @@ resource "aws_s3_object" "config_js" {
   content = templatefile("web/js/config.js", {
     cognito_user_pool_id        = aws_cognito_user_pool.bookshelf_user_pool.id
     cognito_user_pool_client_id = aws_cognito_user_pool_client.bookshelf_client.id
-    aws_region                  = data.aws_region.current.name
+    aws_region                  = data.aws_region.current.region
   })
   content_type = "application/javascript"
   etag = md5(templatefile("web/js/config.js", {
     cognito_user_pool_id        = aws_cognito_user_pool.bookshelf_user_pool.id
     cognito_user_pool_client_id = aws_cognito_user_pool_client.bookshelf_client.id
-    aws_region                  = data.aws_region.current.name
+    aws_region                  = data.aws_region.current.region
   }))
 }
 
