@@ -21,8 +21,16 @@ resource "aws_dynamodb_table" "books" {
 
   global_secondary_index {
     name            = "status-gsi"
-    hash_key        = "status"
-    range_key       = "PK"
     projection_type = "ALL"
+
+    key_schema {
+      attribute_name = "status"
+      key_type       = "HASH"
+    }
+
+    key_schema {
+      attribute_name = "PK"
+      key_type       = "RANGE"
+    }
   }
 } 
